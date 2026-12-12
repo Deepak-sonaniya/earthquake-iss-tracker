@@ -1,7 +1,29 @@
 // ---------- 1. Globe  -------------------
 const globe = Globe()(document.getElementById('globeViz'))
     .globeImageUrl('//cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg')
-   
+    .ringLat('lat')
+    .ringLng('lng')
+    .ringColor('color')
+    .ringMaxRadius('maxR')
+    .ringPropagationSpeed(2)
+    .ringRepeatPeriod(1000)
+   //ISS
+     .htmlLat('lat')
+     .htmlLng('lng')
+     .htmlAltitude(0.1)
+     .htmlElement(d => {
+    const el = document.createElement('div');
+    el.innerHTML = '🛰️';
+    el.style.fontSize = '28px';
+    return el;
+})
+    //path
+    .pathPoints('points')
+    .pathPointLat(p => p.lat)
+    .pathPointLng(p => p.lng)
+    .pathColor(() => 'red')
+    .pathStroke(2)
+    .pathTransitionDuration(0)
     // earthquake points
     .pointLat('lat')
     .pointLng('lng')
@@ -19,6 +41,7 @@ async function getdata(){
         let data = await res.json();
      
         let points = []; //array
+        let rings = [];
 
         data.features.forEach(Element => {
             let place = Element.properties.place;
@@ -49,11 +72,14 @@ async function getdata(){
                 label:`${place}-Magnitude ${mag}`
                 
             });
+            if (mag >= 4) {
+             rings.push({ lat: lat, lng: lng, maxR: mag, color: color });
+            }
             
         });
         
 globe.pointsData(points); 
-
+globe.ringsData(rings);
     }
     catch(e){
         console.log("error-",e);
@@ -128,7 +154,61 @@ async function loadCountries() {
         console.log("error-", e);
     }
 }
+let trail = [];
+async function getISS(){
+    try{
+        let res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+        let ISSpos = await res.json();
+        let lat =ISSpos.latitude;
+        let lng =ISSpos.longitude;
+        let vel = ISSpos.velocity;
+        let alt =ISSpos.altitude;
+        let visi =ISSpos.visibility;
+        console.log(ISSpos);
 
+       
+       let panel = document.getElementById('isspanel');
+       panel.innerHTML =`<b>ISS Live</b><br>
+            Latitude: ${lat.toFixed(2)}°<br>
+            Longitude: ${lng.toFixed(2)}°<br>
+            Altitude: ${alt.toFixed(0)} km<br>
+            Velocity: ${vel.toFixed(0)} km/h<br>
+            visibility: ${visi}
+            `;
+
+        globe.htmlElementsData([{lat:lat,lng:lng}]);
+    } 
+
+     catch (e) {
+        console.log("error-", e);
+    }
+}
+//---------- ISS future path ----------
+async function getFuturePath() {
+    try {
+        let now = Math.floor(Date.now() / 1000);   // abhi ka time, seconds mein
+
+        let times = [];
+        for (let i = 0; i < 10; i++) {
+            times.push(now + i * 300);             // har 5 minute aage
+        }
+
+        let url2 = `https://api.wheretheiss.at/v1/satellites/25544/positions?timestamps=${times.join(',')}`;
+        let res = await fetch(url2);
+        let data = await res.json();
+
+        let path = data.map(p => ({ lat: p.latitude, lng: p.longitude }));
+
+        globe.pathsData([{ points: path }]);
+    }
+    catch (e) {
+        console.log("error-", e);
+    }
+}
+
+getISS();
+setInterval(getISS,2000);
+getFuturePath();
 loadCountries();
 
 getdata();
